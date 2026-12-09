@@ -132,7 +132,7 @@ Invalid paths, field types, options, and transformations are rejected at startup
 
 ### Health rules
 
-Optional `health.rules` are combined with AND and evaluated against extracted fields (or normalized provider values if there is no extraction). Operators are `equals`, `notEquals`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`, `equalsField`, and `exists`. Equality requires the same primitive type. A missing or null field fails a value comparison; `exists: false` passes only if the field is absent or null. `onFailure` may be `WARN` or `ERROR` and defaults to `ERROR`.
+Optional `health.rules` are combined with AND and evaluated against extracted fields (or normalized provider values if there is no extraction). Operators are `equals`, `notEquals`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`, `equalsField`, and `exists`. Equality requires the same primitive type. A missing or null field fails a value comparison; `exists: false` passes only if the field is absent or null. `onFailure` may be `WARN`, `ERROR`, or `UNKNOWN` and defaults to `ERROR`. Use `UNKNOWN` for missing evidence rather than treating it as a confirmed failure.
 
 With no rules, provider status is unchanged. Passing rules return `OK` for a provider `OK`, while provider `WARN`, `ERROR`, and `UNKNOWN` keep their meaning. Failed rules return the configured failure status unless the provider already returned `ERROR` or `UNKNOWN`, which cannot be downgraded. Fetch, HTTP status, JSON parsing, and required-extraction failures become `ERROR` before health rules run.
 

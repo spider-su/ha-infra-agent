@@ -141,3 +141,11 @@ def test_extraction_output_field_names_match_supported_entity_names(field):
 
     with pytest.raises(MappingError, match="field name"):
         validate_extractions({field: {"path": "$.value", "type": "string"}})
+
+
+def test_health_rules_can_mark_missing_evidence_unknown():
+    health = {"rules": [{"field": "verified", "exists": True}], "onFailure": "UNKNOWN"}
+    validate_health(health, "evidence")
+    assert evaluate_health("OK", {}, health) == "UNKNOWN"
+    assert evaluate_health("OK", {"verified": True}, health) == "OK"
+    assert evaluate_health("ERROR", {}, health) == "ERROR"

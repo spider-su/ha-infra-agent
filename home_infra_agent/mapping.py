@@ -222,8 +222,8 @@ def validate_health(health: Any, task_id: str = "task") -> None:
     if unknown:
         raise MappingError(f"task {task_id} health: unsupported option {sorted(unknown)[0]}")
     on_failure = health.get("onFailure", "ERROR")
-    if on_failure not in {"WARN", "ERROR"}:
-        raise MappingError(f"task {task_id} health.onFailure must be WARN or ERROR")
+    if on_failure not in {"WARN", "ERROR", "UNKNOWN"}:
+        raise MappingError(f"task {task_id} health.onFailure must be WARN, ERROR or UNKNOWN")
     rules = health.get("rules", [])
     if not isinstance(rules, list):
         raise MappingError(f"task {task_id} health.rules must be a list")
