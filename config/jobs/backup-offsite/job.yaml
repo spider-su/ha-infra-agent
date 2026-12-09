@@ -1,0 +1,9 @@
+name: Off-site critical document copy
+schedule:
+  interval: 15m
+timeout: 4s
+freshness:
+  maxAge: 1h
+mqtt:
+  enabled: true
+  topic: home/backup-offsite

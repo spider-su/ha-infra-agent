@@ -1,0 +1,24 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28kube_cronjob_status_last_successful_time%7Bnamespace%3D%22postgres%22%2Ccronjob%3D%22postgres-backup%22%7D%29+and+on%28%29+%28max%28kube_cronjob_spec_suspend%7Bnamespace%3D%22postgres%22%2Ccronjob%3D%22postgres-backup%22%7D%29+%3D%3D+0%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  creation_epoch:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+evidence:
+  timestampField: creation_epoch
+  expectedSeconds: 2592000
+  warnSeconds: 2851200
+  errorSeconds: 3110400
