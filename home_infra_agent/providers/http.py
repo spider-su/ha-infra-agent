@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -181,8 +182,29 @@ class _DeadlineHTTPSHandler(HTTPSHandler):
 
 
 class HttpProvider(TaskProvider):
+    def _certificate(self, url, timeout):
+        parts = urlsplit(url)
+        deadline = _RequestDeadline(timeout)
+        connection = _DeadlineHTTPSConnection(parts.hostname, port=parts.port,
+                                              context=ssl.create_default_context(), deadline=deadline)
+        deadline.start()
+        try:
+            connection.connect()
+            expires = ssl.cert_time_to_seconds(connection.sock.getpeercert()["notAfter"])
+            deadline.remaining()
+            return "OK", {"certificate_days": (expires - time.time()) / 86400}
+        except ssl.SSLCertVerificationError:
+            return "ERROR", {}
+        except (OSError, KeyError, ValueError):
+            return "UNKNOWN", {}
+        finally:
+            connection.close()
+            deadline.close()
+
     def execute(self, task_id: str, config: Mapping[str, Any], timeout: float) -> tuple[str, dict[str, Any]]:
         url = config["url"]
+        if config.get("certificate"):
+            return self._certificate(url, timeout)
         method = str(config.get("method", "GET")).upper()
         request_timeout = timeout
         max_bytes = config.get("maxResponseBytes", 1_048_576)

@@ -218,12 +218,14 @@ def extract_values(payload: Any, extract: Mapping[str, Mapping[str, Any]]) -> di
 def validate_health(health: Any, task_id: str = "task") -> None:
     if not isinstance(health, Mapping):
         raise MappingError(f"task {task_id}: health must be a mapping")
-    unknown = set(health) - {"rules", "onFailure"}
+    unknown = set(health) - {"rules", "onFailure", "onMissing"}
     if unknown:
         raise MappingError(f"task {task_id} health: unsupported option {sorted(unknown)[0]}")
     on_failure = health.get("onFailure", "ERROR")
     if on_failure not in {"WARN", "ERROR", "UNKNOWN"}:
         raise MappingError(f"task {task_id} health.onFailure must be WARN, ERROR or UNKNOWN")
+    if health.get("onMissing", "UNKNOWN") not in {"WARN", "ERROR", "UNKNOWN"}:
+        raise MappingError(f"task {task_id} health.onMissing must be WARN, ERROR or UNKNOWN")
     rules = health.get("rules", [])
     if not isinstance(rules, list):
         raise MappingError(f"task {task_id} health.rules must be a list")
@@ -231,11 +233,13 @@ def validate_health(health: Any, task_id: str = "task") -> None:
         prefix = f"task {task_id} health.rules[{index}]"
         if not isinstance(rule, Mapping):
             raise MappingError(f"{prefix} must be a mapping")
-        unknown = set(rule) - {"field", *_HEALTH_OPERATORS}
+        unknown = set(rule) - {"field", "onFailure", *_HEALTH_OPERATORS}
         if unknown:
             raise MappingError(f"{prefix}: unsupported option {sorted(unknown)[0]}")
         if not isinstance(rule.get("field"), str) or not rule["field"]:
             raise MappingError(f"{prefix}.field is required")
+        if rule.get("onFailure", on_failure) not in {"WARN", "ERROR", "UNKNOWN"}:
+            raise MappingError(f"{prefix}.onFailure must be WARN, ERROR or UNKNOWN")
         operators = set(rule) & _HEALTH_OPERATORS
         if len(operators) != 1:
             raise MappingError(f"{prefix} must define exactly one comparison")
@@ -252,12 +256,16 @@ def validate_health(health: Any, task_id: str = "task") -> None:
 def evaluate_health(status: str, values: Mapping[str, Any], health: Mapping[str, Any] | None) -> str:
     if not health or not health.get("rules") or status in {"ERROR", "UNKNOWN"}:
         return status
-    passed = True
+    outcomes = {status}
     for rule in health["rules"]:
         field = rule["field"]
         exists = field in values and values[field] is not None
         op = next(key for key in rule if key in _HEALTH_OPERATORS)
         expected = rule[op]
+        if op != "exists" and "onMissing" in health and (not exists or (
+                op == "equalsField" and values.get(expected) is None)):
+            outcomes.add(health["onMissing"])
+            continue
         if op == "exists":
             ok = exists is expected
         elif not exists:
@@ -284,7 +292,6 @@ def evaluate_health(status: str, values: Mapping[str, Any], health: Mapping[str,
                 ok = type(other) is type(right) and bool(comparison())
             except TypeError:
                 ok = False
-        passed = passed and ok
-    if passed:
-        return "WARN" if status == "WARN" else "OK"
-    return "ERROR" if status == "ERROR" else health.get("onFailure", "ERROR")
+        if not ok:
+            outcomes.add(rule.get("onFailure", health.get("onFailure", "ERROR")))
+    return next(candidate for candidate in ("ERROR", "UNKNOWN", "WARN", "OK") if candidate in outcomes)

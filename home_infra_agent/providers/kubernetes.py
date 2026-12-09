@@ -5,11 +5,63 @@ import json
 import ssl
 import urllib.error
 import urllib.request
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlencode
 
 from .base import TaskProvider
+
+
+SCOPE_FIELDS = {
+    "argocd": ("apps_healthy", "apps_degraded", "apps_synced", "apps_out_of_sync",
+               "apps_unknown", "apps_suspended", "reconciliation_failed"),
+    "etcd_snapshots": ("last_snapshot", "ready_snapshots"),
+}
+
+
+def argo_health(items, suspended):
+    values = dict.fromkeys(SCOPE_FIELDS["argocd"], 0)
+    for item in items:
+        status = item.get("status", {})
+        health = status.get("health", {}).get("status")
+        sync = status.get("sync", {}).get("status")
+        if health == "Suspended" and item.get("metadata", {}).get("name") in suspended:
+            values["apps_suspended"] += 1
+            continue
+        values["apps_healthy"] += int(health == "Healthy")
+        values["apps_degraded"] += int(health == "Degraded")
+        values["apps_synced"] += int(sync == "Synced")
+        values["apps_out_of_sync"] += int(sync == "OutOfSync")
+        values["apps_unknown"] += int(health in {None, "Unknown"} or sync not in {"Synced", "OutOfSync"})
+        values["reconciliation_failed"] += int(
+            status.get("operationState", {}).get("phase") in {"Failed", "Error"}
+            or any(condition.get("type") in {"ComparisonError", "SyncError", "InvalidSpecError"}
+                   for condition in status.get("conditions", [])))
+    if values["reconciliation_failed"]:
+        return "ERROR", values
+    if not items or values["apps_unknown"]:
+        return "UNKNOWN", values
+    if values["apps_out_of_sync"] or values["apps_healthy"] + values["apps_suspended"] < len(items):
+        return "WARN", values
+    return "OK", values
+
+
+def snapshot_health(items):
+    timestamps = []
+    for item in items:
+        status = item.get("status", {})
+        if status.get("readyToUse") is not True:
+            continue
+        try:
+            stamp = datetime.fromisoformat(status["creationTime"].replace("Z", "+00:00"))
+        except (KeyError, ValueError, AttributeError):
+            continue
+        if stamp.tzinfo is not None:
+            timestamps.append(stamp)
+    latest = max(timestamps).isoformat() if timestamps else None
+    return "OK" if latest else "UNKNOWN", {"ready_snapshots": len(timestamps), "last_snapshot": latest}
 
 
 class KubernetesProvider(TaskProvider):
@@ -25,7 +77,11 @@ class KubernetesProvider(TaskProvider):
         continuation = ""
         seen_tokens: set[str] = set()
         pages = 0
+        deadline = time.monotonic() + timeout
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Kubernetes list timed out")
             query = {"limit": self.page_limit}
             if continuation:
                 query["continue"] = continuation
@@ -34,7 +90,7 @@ class KubernetesProvider(TaskProvider):
                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             )
             try:
-                with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                with urllib.request.urlopen(request, timeout=remaining, context=context) as response:
                     payload = json.load(response)
             except urllib.error.HTTPError as exc:
                 raise RuntimeError(f"Kubernetes API returned HTTP {exc.code} for {api_path}") from exc
@@ -60,6 +116,13 @@ class KubernetesProvider(TaskProvider):
             raise RuntimeError("in-cluster service account credentials are unavailable") from exc
         if not token:
             raise RuntimeError("in-cluster service account token is empty")
+
+        scope = config.get("scope", "cluster")
+        if scope == "argocd":
+            items = self._list("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications", timeout, token, context)
+            return argo_health(items, config.get("suspendedApps", []))
+        if scope == "etcd_snapshots":
+            return snapshot_health(self._list("/apis/k3s.cattle.io/v1/etcdsnapshotfiles", timeout, token, context))
 
         nodes = self._list("/api/v1/nodes", timeout, token, context)
         pods = self._list("/api/v1/pods", timeout, token, context)
