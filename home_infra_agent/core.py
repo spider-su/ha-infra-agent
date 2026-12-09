@@ -275,7 +275,9 @@ class Job:
                     results[task_id] = TaskResult(task_id, "ERROR", timestamp,
                         int((time.monotonic() - task_start) * 1000), failure_values, safe_error)
             statuses = [result.status for result in results.values()]
-            status = "UNKNOWN" if not results else "ERROR" if "ERROR" in statuses else "WARN" if "WARN" in statuses else "OK"
+            status = ("UNKNOWN" if not results else "ERROR" if "ERROR" in statuses
+                      else "UNKNOWN" if "UNKNOWN" in statuses
+                      else "WARN" if "WARN" in statuses else "OK")
             values: dict[str, Any] = {}
             owners: dict[str, set[str]] = {}
             dynamic_kubernetes: set[str] = set()
