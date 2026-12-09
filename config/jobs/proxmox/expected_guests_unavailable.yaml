@@ -1,0 +1,25 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28hia_proxmox_expected_guests_unavailable+and+on%28job%2Cinstance%29+%28time%28%29+-+hia_proxmox_observed_timestamp_seconds+%3C+180%29%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  expected_guests_unavailable:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: expected_guests_unavailable
+    exists: true
+    onFailure: UNKNOWN
+  - field: expected_guests_unavailable
+    equals: 0.0
+    onFailure: ERROR

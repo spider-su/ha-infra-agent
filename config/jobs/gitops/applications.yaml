@@ -1,0 +1,4 @@
+type: kubernetes
+scope: argocd
+suspendedApps:
+- investory-dev

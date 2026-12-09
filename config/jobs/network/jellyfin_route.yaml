@@ -1,0 +1,5 @@
+type: http
+url: http://jellyfin.home.lab/health
+timeout: 4s
+expectedStatusCodes:
+- 200
