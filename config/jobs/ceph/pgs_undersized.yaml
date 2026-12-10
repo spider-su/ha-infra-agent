@@ -1,0 +1,25 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=sum%28ceph_pg_undersized%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  pgs_undersized:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: pgs_undersized
+    exists: true
+    onFailure: UNKNOWN
+  - field: pgs_undersized
+    equals: 0.0
+    onFailure: WARN

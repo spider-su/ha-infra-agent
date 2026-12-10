@@ -1,0 +1,5 @@
+type: http
+url: http://immich.home.lab/api/server/ping
+timeout: 4s
+expectedStatusCodes:
+- 200

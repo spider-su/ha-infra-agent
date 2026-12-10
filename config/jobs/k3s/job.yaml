@@ -1,0 +1,9 @@
+name: Kubernetes Cluster
+schedule:
+  interval: 5m
+timeout: 4s
+freshness:
+  maxAge: 20m
+mqtt:
+  enabled: true
+  topic: home/k3s

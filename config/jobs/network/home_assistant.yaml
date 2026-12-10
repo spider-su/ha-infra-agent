@@ -1,0 +1,5 @@
+type: http
+url: http://192.168.1.67:8123/
+timeout: 4s
+expectedStatusCodes:
+- 200

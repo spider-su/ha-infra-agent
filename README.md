@@ -132,7 +132,7 @@ Invalid paths, field types, options, and transformations are rejected at startup
 
 ### Health rules
 
-Optional `health.rules` are combined with AND and evaluated against extracted fields (or normalized provider values if there is no extraction). Operators are `equals`, `notEquals`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`, `equalsField`, and `exists`. Equality requires the same primitive type. A missing or null field fails a value comparison; `exists: false` passes only if the field is absent or null. `onFailure` may be `WARN` or `ERROR` and defaults to `ERROR`.
+Optional `health.rules` are combined with AND and evaluated against extracted fields (or normalized provider values if there is no extraction). Operators are `equals`, `notEquals`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`, `equalsField`, and `exists`. Equality requires the same primitive type. A missing or null field fails a value comparison; `exists: false` passes only if the field is absent or null. `onFailure` may be `WARN`, `ERROR`, or `UNKNOWN` and defaults to `ERROR`. Use `UNKNOWN` for missing evidence rather than treating it as a confirmed failure.
 
 With no rules, provider status is unchanged. Passing rules return `OK` for a provider `OK`, while provider `WARN`, `ERROR`, and `UNKNOWN` keep their meaning. Failed rules return the configured failure status unless the provider already returned `ERROR` or `UNKNOWN`, which cannot be downgraded. Fetch, HTTP status, JSON parsing, and required-extraction failures become `ERROR` before health rules run.
 
@@ -360,3 +360,5 @@ HIA does not replace the separate external Google VM watchdog. Its probes and al
 ## Bundled network monitoring jobs
 
 The bundled `network` Job publishes gateway (`192.168.1.1`) and external ICMP (`8.8.8.8`) reachability every ten minutes. The bundled `speedtest` Job runs at 08:00 and 20:00 in `Europe/Warsaw`, using the official Ookla `speedtest --format=json` CLI with automatic nearest-server selection; its twice-daily result has a fourteen-hour freshness limit. Speedtest values are normalized to Mbit/s. Both jobs publish through the existing MQTT Discovery and availability contract.
+
+See [Infrastructure monitoring](docs/MONITORING.md) for the monitoring job inventory and rollout.

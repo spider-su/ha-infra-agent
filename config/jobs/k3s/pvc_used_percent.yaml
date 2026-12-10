@@ -1,0 +1,28 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28100+%2A+kubelet_volume_stats_used_bytes+%2F+%28kubelet_volume_stats_capacity_bytes+%3E+0%29%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  pvc_used_percent:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: pvc_used_percent
+    exists: true
+    onFailure: UNKNOWN
+  - field: pvc_used_percent
+    lessThan: 85.0
+    onFailure: WARN
+  - field: pvc_used_percent
+    lessThan: 95.0
+    onFailure: ERROR

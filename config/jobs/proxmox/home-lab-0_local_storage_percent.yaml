@@ -1,0 +1,28 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28hia_proxmox_local_storage_used_percent%7Bnode%3D%22home-lab-0%22%7D+and+on%28job%2Cinstance%29+%28time%28%29+-+hia_proxmox_observed_timestamp_seconds+%3C+180%29%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  home-lab-0_local_storage_percent:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: home-lab-0_local_storage_percent
+    exists: true
+    onFailure: UNKNOWN
+  - field: home-lab-0_local_storage_percent
+    lessThan: 85.0
+    onFailure: WARN
+  - field: home-lab-0_local_storage_percent
+    lessThan: 95.0
+    onFailure: ERROR

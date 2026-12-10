@@ -1,0 +1,4 @@
+type: dns
+server: 192.168.1.62
+name: jellyfin.home.lab
+expected: 192.168.1.61

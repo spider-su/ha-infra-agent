@@ -12,6 +12,7 @@ import yaml
 
 from .core import Job, _configured_fields, next_cron_run, parse_duration
 from .errors import ConfigError
+from .evidence import validate_evidence
 from .mapping import MappingError, validate_extractions, validate_health, validate_output_field
 from .providers import PROVIDERS
 
@@ -87,9 +88,12 @@ def validate_task(task_id: str, config: Mapping[str, Any]) -> None:
                     raise ValueError
             except (TypeError, ValueError) as exc:
                 raise ConfigError(f"task {task_id}: serverId must be a positive integer") from exc
+    if kind == "dns":
+        from .providers.dns import validate_dns
+        validate_dns(config)
     if kind == "http":
         allowed_http = {"type", "url", "method", "headers", "auth", "timeout", "body",
-                        "expectedStatusCodes", "maxResponseBytes", "extract", "health"}
+                        "expectedStatusCodes", "maxResponseBytes", "extract", "health", "evidence", "certificate"}
         unknown = set(config) - allowed_http
         if unknown:
             raise ConfigError(f"task {task_id}: unsupported HTTP option {sorted(unknown)[0]}")
@@ -100,6 +104,9 @@ def validate_task(task_id: str, config: Mapping[str, Any]) -> None:
             _ = parts.port
         except ValueError as exc:
             raise ConfigError(f"task {task_id}: url has an invalid port") from exc
+        if "certificate" in config and (config["certificate"] is not True or parts.scheme != "https"
+                or any(field in config for field in ("extract", "auth", "headers", "body", "method"))):
+            raise ConfigError(f"task {task_id}: certificate requires an HTTPS URL without extraction or request options")
         if parts.username is not None or parts.password is not None:
             raise ConfigError(f"task {task_id}: credentials must use auth environment references, not URL userinfo")
         if str(config.get("method", "GET")).upper() not in {"GET", "POST"}:
@@ -159,8 +166,20 @@ def validate_task(task_id: str, config: Mapping[str, Any]) -> None:
                 raise ValueError
         except (TypeError, ValueError) as exc:
             raise ConfigError(f"task {task_id}: maxDataAgeSeconds must be a positive integer") from exc
-    if kind == "kubernetes" and config.get("scope", "cluster") != "cluster":
-        raise ConfigError(f"task {task_id}: only cluster scope is supported")
+    if kind == "kubernetes":
+        from .providers.kubernetes import SCOPE_FIELDS
+        scope = config.get("scope", "cluster")
+        if scope not in {"cluster", *SCOPE_FIELDS}:
+            raise ConfigError(f"task {task_id}: unsupported Kubernetes scope")
+        if set(config) - {"type", "scope", "health", "evidence", "suspendedApps"}:
+            raise ConfigError(f"task {task_id}: unsupported Kubernetes option")
+        if "suspendedApps" in config and (scope != "argocd" or not isinstance(config["suspendedApps"], list)
+                or any(not isinstance(name, str) or not name for name in config["suspendedApps"])):
+            raise ConfigError(f"task {task_id}: suspendedApps must list Argo CD application names")
+    if "evidence" in config:
+        from .providers.kubernetes import SCOPE_FIELDS
+        fields = config.get("extract", {}) if kind == "http" else SCOPE_FIELDS.get(config.get("scope"), ()) if kind == "kubernetes" else ()
+        validate_evidence(config["evidence"], fields)
     if kind == "investory_postgres":
         if not isinstance(config.get("databaseUrlEnv"), str) or not config["databaseUrlEnv"].strip():
             raise ConfigError(f"task {task_id}: databaseUrlEnv is required")

@@ -1,0 +1,24 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28hia_backup_last_success_timestamp_seconds%7Bsource%3D%22backup-home-assistant%22%2Cstage%3D%22restore%22%7D%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  restore_epoch:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+evidence:
+  timestampField: restore_epoch
+  expectedSeconds: 7776000
+  warnSeconds: 8208000
+  errorSeconds: 10368000

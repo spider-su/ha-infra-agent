@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HIA_CONFIG_DIR=/etc/home-infra-agent
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl iputils-ping \
+    && apt-get install -y --no-install-recommends ca-certificates curl iputils-ping bind9-dnsutils \
     && curl -fsSL https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash \
     && apt-get update \
     && apt-get install -y --no-install-recommends speedtest \

@@ -1,0 +1,9 @@
+name: K3s etcd snapshots
+schedule:
+  interval: 15m
+timeout: 4s
+freshness:
+  maxAge: 1h
+mqtt:
+  enabled: true
+  topic: home/backup-k3s-etcd

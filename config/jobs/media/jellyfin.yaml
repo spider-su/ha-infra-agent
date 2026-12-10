@@ -1,0 +1,5 @@
+type: http
+url: http://192.168.1.28:8096/health
+timeout: 4s
+expectedStatusCodes:
+- 200

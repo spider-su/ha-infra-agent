@@ -12,6 +12,7 @@ from typing import Any, Callable, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .errors import ConfigError
+from .evidence import EVIDENCE_FIELDS, evaluate_evidence
 from .mapping import MappingError, evaluate_health, extract_values
 from .providers import (PROVIDERS, HttpProvider, InvestoryPostgresProvider,
                         KubernetesProvider, PingProvider, SolarmanProvider)
@@ -175,7 +176,7 @@ def next_cron_run(expression: str, timezone_name: str, after: datetime | None = 
 
 def _configured_fields(task: Mapping[str, Any]) -> set[str] | None:
     if isinstance(task.get("extract"), Mapping):
-        return set(task["extract"])
+        return set(task["extract"]) | (set(EVIDENCE_FIELDS) if "evidence" in task else set())
     kind = task.get("type")
     if kind == "home_assistant_meter":
         from .providers.ha_meter import FIELDS
@@ -183,7 +184,11 @@ def _configured_fields(task: Mapping[str, Any]) -> set[str] | None:
     if kind == "calculated_meter":
         from .providers.calculated_meter import FIELDS
         return set(FIELDS)
+    if kind == "dns":
+        return {"dns_answer", "dns_matches"}
     if kind == "http":
+        if task.get("certificate"):
+            return {"certificate_days"}
         return {"reachable", "statusCode"}
     if kind == "ping":
         return {str(name) for name in task.get("targets", {})} | {"online", "total"}
@@ -197,6 +202,10 @@ def _configured_fields(task: Mapping[str, Any]) -> set[str] | None:
         from .providers.solarman import FIELDS
         return set(FIELDS) | {"source_status", "collection_time", "source_age_seconds"}
     if kind == "kubernetes":
+        from .providers.kubernetes import SCOPE_FIELDS
+        if task.get("scope", "cluster") != "cluster":
+            fields = set(SCOPE_FIELDS[task["scope"]])
+            return fields | (set(EVIDENCE_FIELDS) if "evidence" in task else set())
         return {"nodesReady", "nodesTotal", "podsRunning", "podsNotReady", "podsPending", "podsFailed",
                 "podsUnknown", "deploymentsAvailable", "deploymentsTotal", "statefulsetsReady",
                 "statefulsetsTotal", "daemonsetsReady", "daemonsetsTotal", "workloadsStatus"}
@@ -258,6 +267,11 @@ class Job:
                     status, task_values = provider.execute(task_id, config, task_timeout)
                     if config.get("type") == "http" and "extract" in config and status not in {"ERROR", "UNKNOWN"}:
                         task_values = extract_values(task_values, config["extract"])
+                    if "evidence" in config:
+                        evidence = evaluate_evidence(task_values, config["evidence"])
+                        task_values.update(evidence)
+                        if status == "OK":
+                            status = evidence["evidence_status"]
                     status = evaluate_health(status, task_values, config.get("health"))
                     results[task_id] = TaskResult(task_id, status, timestamp,
                         int((time.monotonic() - task_start) * 1000), task_values)
@@ -269,13 +283,17 @@ class Job:
                     # fabricate a response or alter JSON-extraction tasks.
                     failure_values = (
                         {"reachable": False, "statusCode": None}
-                        if config.get("type") == "http" and "extract" not in config
+                        if config.get("type") == "http" and "extract" not in config and not config.get("certificate")
                         else {}
                     )
+                    if "evidence" in config:
+                        failure_values.update(evaluate_evidence({}, config["evidence"]))
                     results[task_id] = TaskResult(task_id, "ERROR", timestamp,
                         int((time.monotonic() - task_start) * 1000), failure_values, safe_error)
             statuses = [result.status for result in results.values()]
-            status = "UNKNOWN" if not results else "ERROR" if "ERROR" in statuses else "WARN" if "WARN" in statuses else "OK"
+            status = ("UNKNOWN" if not results else "ERROR" if "ERROR" in statuses
+                      else "UNKNOWN" if "UNKNOWN" in statuses
+                      else "WARN" if "WARN" in statuses else "OK")
             values: dict[str, Any] = {}
             owners: dict[str, set[str]] = {}
             dynamic_kubernetes: set[str] = set()
@@ -286,7 +304,7 @@ class Job:
                     continue
                 for field_name in fields:
                     owners.setdefault(field_name, set()).add(configured_task_id)
-                if task_config.get("type") == "kubernetes" and "extract" not in task_config:
+                if task_config.get("type") == "kubernetes" and task_config.get("scope", "cluster") == "cluster":
                     dynamic_kubernetes.add(configured_task_id)
             for task_id, task_result in results.items():
                 for key in task_result.values:

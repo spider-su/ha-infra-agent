@@ -1,0 +1,22 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28hia_proxmox_guests_stopped+and+on%28job%2Cinstance%29+%28time%28%29+-+hia_proxmox_observed_timestamp_seconds+%3C+180%29%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  guests_stopped:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: guests_stopped
+    exists: true
+    onFailure: UNKNOWN

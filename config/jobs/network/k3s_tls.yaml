@@ -1,0 +1,11 @@
+type: http
+url: https://ha-infra.home.k3s.com
+certificate: true
+timeout: 4s
+health:
+  rules:
+  - field: certificate_days
+    greaterThan: 21.0
+    onFailure: WARN
+  - field: certificate_days
+    greaterThan: 7.0

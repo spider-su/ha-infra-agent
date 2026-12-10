@@ -1,0 +1,7 @@
+type: kubernetes
+scope: etcd_snapshots
+evidence:
+  timestampField: last_snapshot
+  expectedSeconds: 43200
+  warnSeconds: 64800
+  errorSeconds: 108000

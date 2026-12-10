@@ -741,3 +741,43 @@ def test_every_task_failure_produces_error_without_a_last_success(monkeypatch, t
     assert all(task.status == "ERROR" for task in result.tasks.values())
     assert result.last_success is None
     assert all(task.error == "RuntimeError (details redacted)" for task in result.tasks.values())
+
+
+def test_unknown_task_cannot_make_job_healthy_and_recovers(monkeypatch, tmp_path):
+    from home_infra_agent import core
+
+    class Evidence:
+        status = "UNKNOWN"
+
+        def execute(self, *_args):
+            return self.status, {}
+
+    evidence = Evidence()
+    monkeypatch.setitem(core.PROVIDERS, "evidence-test", evidence)
+    job = Job("evidence", "Evidence", tmp_path, {}, {"source": {"type": "evidence-test"}})
+    first = job.run()
+    assert first.status == "UNKNOWN"
+    assert first.last_success is None
+    evidence.status = "OK"
+    recovered = job.run()
+    assert recovered.status == "OK"
+    assert recovered.last_success is not None
+    evidence.status = "UNKNOWN"
+    missing = job.run()
+    assert missing.status == "UNKNOWN"
+    assert missing.last_success == recovered.last_success
+
+
+def test_unknown_takes_precedence_over_warning_but_not_error(monkeypatch, tmp_path):
+    from home_infra_agent import core
+
+    class Source:
+        def execute(self, task_id, *_args):
+            return task_id.upper(), {}
+
+    monkeypatch.setitem(core.PROVIDERS, "status-test", Source())
+    tasks = {name: {"type": "status-test"} for name in ("unknown", "warn")}
+    job = Job("evidence", "Evidence", tmp_path, {}, tasks)
+    assert job.run().status == "UNKNOWN"
+    job.task_configs["error"] = {"type": "status-test"}
+    assert job.run().status == "ERROR"
