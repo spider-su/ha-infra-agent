@@ -1,0 +1,22 @@
+type: http
+url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/query?query=max%28hia_restic_last_attempt_failed%7Bsource%3D%22backup-restic-daily%22%2Cstage%3D%22integrity%22%7D%20and%20on%28source%29%20%28%28time%28%29%20-%20hia_restic_observed_timestamp_seconds%7Bsource%3D%22backup-restic-daily%22%7D%20%3E%3D%200%29%20and%20%28time%28%29%20-%20hia_restic_observed_timestamp_seconds%7Bsource%3D%22backup-restic-daily%22%7D%20%3C%20180%29%29%29&timeout=2s&lookback_delta=3m
+timeout: 4s
+expectedStatusCodes:
+- 200
+maxResponseBytes: 16384
+extract:
+  integrity_last_attempt_failed:
+    path: $.data.result[0].value[1]
+    type: number
+  response_status:
+    path: $.status
+    type: string
+health:
+  onMissing: UNKNOWN
+  rules:
+  - field: response_status
+    equals: success
+    onFailure: UNKNOWN
+  - field: integrity_last_attempt_failed
+    equals: 0
+    onFailure: ERROR

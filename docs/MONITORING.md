@@ -108,3 +108,20 @@ root filesystem usage and uses CA validation for all API reads. The media
 collector checks the running distribution, expected containers, explicit CIFS
 mounts and the configured Windows volume. Docker inspection requires access
 to the existing local Docker context. Keep that access on the media host.
+
+The Restic source can be collected once per minute via the ops-home-infra
+systemd status reader. Pipe its JSON into the evidence publisher on the
+authorized host supplying the textfile directory:
+
+```sh
+python3 scripts/restic_status.py |
+  python3 scripts/publish-backup-evidence.py --source backup-restic-daily \
+    --directory /path/to/approved/textfile-directory --restic-status
+```
+
+The example combines the two repositories' scripts. Use `backup-restic-weekly`
+for Toshiba. A failed full-data check reports ERROR even when the most recent
+backup succeeded. A sampled check cannot update the integrity timestamp.
+Previous successes remain available for age tracking, and missing or stale
+attempt observations report UNKNOWN. Publish accepted restore evidence
+separately. Keep one integration writer per source and stage.

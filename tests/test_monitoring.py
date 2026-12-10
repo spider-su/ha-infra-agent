@@ -151,3 +151,26 @@ def test_proxmox_expected_guest_inventory_and_node_metrics(monkeypatch):
     assert "hia_proxmox_guests_stopped 1" in metrics
     assert 'hia_proxmox_memory_used_percent{node="home-lab-0"} 50' in metrics
     assert failures == ["home-lab-1"]
+
+
+def test_restic_full_failure_survives_successful_backup(tmp_path, monkeypatch):
+    from importlib import import_module
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    publisher = import_module("publish-backup-evidence")
+    source = "backup-restic-daily"
+    now = 10000
+    good = {"status": "OK", "completed_at": now - 20}
+    bad = {"status": "ERROR", "completed_at": now - 10}
+    payload = {"observed_at": now, "backup": good, "full_check": good, "sample_check": good}
+    publisher.publish_restic(tmp_path, source, payload, now)
+    integrity = tmp_path / f"hia-{source}-integrity.prom"
+    original = integrity.read_text()
+
+    publisher.publish_restic(tmp_path, source, dict(payload, full_check=bad), now)
+    attempts = (tmp_path / f"hia-{source}-restic-attempts.prom").read_text()
+    assert f'source="{source}",stage="creation"}} 0' in attempts
+    assert f'source="{source}",stage="integrity"}} 1' in attempts
+    assert integrity.read_text() == original
+    with pytest.raises(ValueError, match="stale"):
+        publisher.publish_restic(tmp_path, source, payload, now + 180)
